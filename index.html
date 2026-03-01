@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+    <title>pure white · shop — fresh essentials</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <header class="site-header">
+        <div class="logo">
+            <h1><span> Beauty </span> · </h1>
+        </div>
+        <div class="search-box">
+            <input type="text" id="searchInput" placeholder="Search... (tee, hat, bag)" aria-label="Filter products">
+        </div>
+        <button class="cart-icon-container" id="cartToggleBtn" aria-label="Open shopping cart" aria-expanded="false">
+            🛒 <span id="cartCount">0</span>
+        </button>
+    </header>
+
+    <!-- tall hero with refined scroll hint -->
+    <section class="hero-welcome">
+        <h2>🤍Welcome To Beauty </h2>
+        <p> Shop like a Millionaire </p>
+        <div class="scroll-indicator" onclick="document.getElementById('productsSection').scrollIntoView({behavior:'smooth'})">
+            <span></span>
+            <small>scroll down</small>
+        </div>
+    </section>
+
+    <main id="productsSection">
+        <div class="products-grid" id="productGrid"></div>
+    </main>
+
+    <footer class="site-footer">
+        <p>📞 +234 800 000 1234 | 📧 <a href="mailto:hello@white.shop">hello@white.shop</a></p>
+        <p style="margin-top:0.8rem;">© 2025 white.shop — pure essentials</p>
+    </footer>
+
+    <!-- cart modal (improved) -->
+    <div class="cart-modal" id="cartModal" role="dialog" aria-modal="true" aria-label="Shopping cart" aria-hidden="true">
+        <div class="cart-modal-content">
+            <button class="close-cart" id="closeCartBtn" aria-label="Close cart">✕</button>
+            <h2 style="font-size:2.1rem; margin-bottom:1rem; font-weight:400;">your cart</h2>
+            <div class="cart-items" id="cartItemsContainer"></div>
+            <div class="cart-total" style="font-size:2rem; font-weight:500;">total: <span id="cartTotalAmount">₦0.00</span></div>
+            <button class="checkout-btn" id="checkoutWhatsAppBtn">📱 checkout via WhatsApp</button>
+        </div>
+    </div>
+
+    <!-- lightbox (smooth) -->
+    <div class="lightbox-modal" id="lightboxModal">
+        <button class="lightbox-close" id="closeLightboxBtn">&times;</button>
+        <img class="lightbox-content" id="lightboxImage" src="" alt="">
+    </div>
+
+    <!-- toast (slide in) -->
+    <div id="toast" class="toast-notification"><span>🌸</span> <span id="toastMessage">Item added</span></div>
+
+    <script>
+        (function() {
+            const products = [
+                { id: 1, name: "T-shirt", price: 5500, description: "Premium cotton, pure fit.", image: "https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?w=800&h=600&fit=crop" },
+                { id: 2, name: "Jeans", price: 12500, description: "Slim denim, light wash.", image: "https://images.unsplash.com/photo-1541099649105-f69ad21f3246?w=800&h=600&fit=crop" },
+                { id: 3, name: "Shoes", price: 18500, description: "Breathable mesh, all white.", image: "https://images.unsplash.com/photo-1549298916-b41d501d3772?w=800&h=600&fit=crop" },
+                { id: 4, name: "Hat", price: 3200, description: "Straw hat, soft edge.", image: "https://images.unsplash.com/photo-1534215754734-18e55d13e346?w=800&h=600&fit=crop" },
+                { id: 5, name: "Bag", price: 8900, description: "Canvas tote, natural.", image: "https://images.unsplash.com/photo-1590874103328-eac38a683ce7?w=800&h=600&fit=crop" },
+                { id: 6, name: "Sunglasses", price: 7200, description: "Ivory frames, UV.", image: "https://images.unsplash.com/photo-1511499767150-a48a237f0083?w=800&h=600&fit=crop" }
+            ];
+
+            let cart = [];
+            let filteredProducts = [...products];
+            let isCartOpen = false;
+
+            // DOM elements
+            const productGrid = document.getElementById('productGrid');
+            const cartCountSpan = document.getElementById('cartCount');
+            const cartModal = document.getElementById('cartModal');
+            const cartToggleBtn = document.getElementById('cartToggleBtn');
+            const closeCartBtn = document.getElementById('closeCartBtn');
+            const cartItemsContainer = document.getElementById('cartItemsContainer');
+            const cartTotalSpan = document.getElementById('cartTotalAmount');
+            const checkoutBtn = document.getElementById('checkoutWhatsAppBtn');
+            const searchInput = document.getElementById('searchInput');
+            const toastEl = document.getElementById('toast');
+            const toastMessageSpan = document.getElementById('toastMessage');
+            const lightboxModal = document.getElementById('lightboxModal');
+            const lightboxImage = document.getElementById('lightboxImage');
+            const closeLightboxBtn = document.getElementById('closeLightboxBtn');
+
+            const OWNER_PHONE = '+2348000001234';
+
+            // Load cart
+            try { const saved = localStorage.getItem('myshop_cart'); if (saved) cart = JSON.parse(saved); } catch { cart = []; }
+            function saveCart() { localStorage.setItem('myshop_cart', JSON.stringify(cart)); }
+            function updateCartCount() { cartCountSpan.textContent = cart.reduce((acc,i)=>acc+i.quantity,0); }
+
+            // Toast
+            let toastTimer;
+            function showToast(msg, icon='🌸') {
+                if (toastTimer) { clearTimeout(toastTimer); toastEl.classList.remove('show'); }
+                toastMessageSpan.textContent = msg;
+                setTimeout(()=>toastEl.classList.add('show'),10);
+                toastTimer = setTimeout(()=>toastEl.classList.remove('show'),2500);
+            }
+            function pulseCart() {
+                cartToggleBtn.classList.add('cart-pulse');
+                setTimeout(()=>cartToggleBtn.classList.remove('cart-pulse'),500);
+            }
+
+            // Lightbox
+            function openLightbox(src) { lightboxImage.src = src; lightboxModal.classList.add('open'); document.body.style.overflow = 'hidden'; }
+            function closeLightbox() { lightboxModal.classList.remove('open'); document.body.style.overflow = ''; }
+
+            // Render products
+            function renderProducts() {
+                let html = '';
+                filteredProducts.forEach(p => {
+                    html += `<div class="product-card">
+                        <div class="product-image" data-img="${p.image}">
+                            <img src="${p.image}" alt="${p.name}" loading="lazy">
+                        </div>
+                        <div class="product-info">
+                            <h3>${p.name}</h3>
+                            <div class="price">₦${p.price.toLocaleString()}</div>
+                            <div class="description">${p.description}</div>
+                            <button class="add-to-cart" data-id="${p.id}">➕ add to cart</button>
+                        </div>
+                    </div>`;
+                });
+                productGrid.innerHTML = html || '<p style="text-align:center; padding:2rem;">🌸 no items</p>';
+                document.querySelectorAll('.product-image').forEach(div => {
+                    div.addEventListener('click', (e) => { openLightbox(div.dataset.img); });
+                });
+            }
+
+            // Filter
+            function filterProducts(term) {
+                const t = term.trim().toLowerCase();
+                filteredProducts = t ? products.filter(p=>p.name.toLowerCase().includes(t)) : [...products];
+                renderProducts();
+            }
+
+            // Cart modal render
+            function renderCartModal() {
+                if (!cartItemsContainer) return;
+                if (cart.length===0) {
+                    cartItemsContainer.innerHTML = '<div class="empty-cart-message" style="padding: 2rem; text-align:center;">🤍 your cart is empty</div>';
+                    cartTotalSpan.textContent = '₦0.00';
+                    return;
+                }
+                let items = '', total = 0;
+                cart.forEach(item => {
+                    const sub = item.price * item.quantity;
+                    total += sub;
+                    items += `<div class="cart-item" data-id="${item.id}">
+                        <span class="cart-item-name">${item.name}</span>
+                        <div class="cart-item-quantity">
+                            <button data-action="dec" data-id="${item.id}" ${item.quantity<=1?'disabled':''}>−</button>
+                            <span>${item.quantity}</span>
+                            <button data-action="inc" data-id="${item.id}">+</button>
+                        </div>
+                        <span class="cart-item-price">₦${item.price.toLocaleString()}</span>
+                        <span class="cart-item-subtotal">₦${sub.toLocaleString()}</span>
+                        <button class="remove-item" data-action="remove" data-id="${item.id}">✕</button>
+                    </div>`;
+                });
+                cartItemsContainer.innerHTML = items;
+                cartTotalSpan.textContent = `₦${total.toLocaleString()}`;
+            }
+
+            // Add to cart
+            function addToCart(id) {
+                const prod = products.find(p=>p.id===id);
+                if (!prod) return;
+                const exist = cart.find(i=>i.id===id);
+                if (exist) exist.quantity++; else cart.push({id:prod.id, name:prod.name, price:prod.price, quantity:1});
+                saveCart(); updateCartCount(); pulseCart(); showToast(`${prod.name} added (₦${prod.price.toLocaleString()})`);
+                if (isCartOpen) renderCartModal();
+            }
+
+            // Cart actions
+            function handleCartClick(e) {
+                const btn = e.target.closest('button');
+                if (!btn||!btn.dataset.action) return;
+                const id = parseInt(btn.dataset.id);
+                const item = cart.find(i=>i.id===id);
+                if (!item) return;
+                if (btn.dataset.action==='inc') { item.quantity++; showToast(`+1 ${item.name}`); }
+                else if (btn.dataset.action==='dec' && item.quantity>1) item.quantity--;
+                else if (btn.dataset.action==='remove') { cart = cart.filter(i=>i.id!==id); showToast(`${item.name} removed`); }
+                saveCart(); updateCartCount(); renderCartModal();
+            }
+
+            // WhatsApp
+            function checkoutWA() {
+                if (cart.length===0) { alert('Your cart is empty — add some lovely items!'); return; }
+                const lines = cart.map(i=>`${i.name} x${i.quantity} (₦${(i.price*i.quantity).toLocaleString()})`).join(', ');
+                const total = cart.reduce((s,i)=>s+i.price*i.quantity,0);
+                const msg = `Order Summary: ${lines}. Total: ₦${total.toLocaleString()}. I'm done shopping, how may I make the payment?`;
+                window.open(`https://wa.me/${OWNER_PHONE}?text=${encodeURIComponent(msg)}`,'_blank');
+            }
+
+            // Modal controls
+            function openCart() { isCartOpen=true; cartModal.classList.add('open'); cartToggleBtn.setAttribute('aria-expanded','true'); renderCartModal(); }
+            function closeCart() { isCartOpen=false; cartModal.classList.remove('open'); cartToggleBtn.setAttribute('aria-expanded','false'); }
+
+            // Event listeners
+            productGrid.addEventListener('click', (e) => { const btn = e.target.closest('.add-to-cart'); if (btn) addToCart(parseInt(btn.dataset.id)); });
+            cartItemsContainer.addEventListener('click', handleCartClick);
+            cartToggleBtn.addEventListener('click', openCart);
+            closeCartBtn.addEventListener('click', closeCart);
+            cartModal.addEventListener('click', (e) => { if (e.target===cartModal) closeCart(); });
+            window.addEventListener('keydown', (e) => { if (e.key==='Escape' && isCartOpen) closeCart(); if (e.key==='Escape' && lightboxModal.classList.contains('open')) closeLightbox(); });
+            closeLightboxBtn.addEventListener('click', closeLightbox);
+            lightboxModal.addEventListener('click', (e) => { if (e.target===lightboxModal) closeLightbox(); });
+            checkoutBtn.addEventListener('click', checkoutWA);
+            searchInput.addEventListener('input', (e) => filterProducts(e.target.value));
+
+            // Init
+            renderProducts();
+            updateCartCount();
+            closeCart();
+        })();
+    </script>
+</body>
+</html>
